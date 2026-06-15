@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>(a+b+c)³ — The Cube Proof</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root{
+    --ink:#1a1410; --paper:#efe7d8; --line:#cbbfa8;
+    --a:#c0563a; --b:#3f6f6a; --c:#c89b3c;
+    --mixed:#8a7a5e;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;background:var(--paper);color:var(--ink);
+    font-family:"IBM Plex Mono",ui-monospace,monospace;overflow:hidden}
+  #app{display:grid;grid-template-columns:1fr 360px;height:100vh}
+  #stage{position:relative}
+  canvas{display:block}
+  #panel{border-left:1px solid var(--line);padding:24px 22px;overflow-y:auto;
+    background:linear-gradient(180deg,#f3ecdf,#e9e0cf)}
+  h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;
+    font-size:30px;letter-spacing:-.5px;line-height:1.05;margin-bottom:2px}
+  h1 sup{font-size:18px}
+  .sub{font-size:11px;letter-spacing:2px;text-transform:uppercase;
+    color:#7a6f5c;margin-bottom:20px}
+  .step{font-size:13px;line-height:1.6;margin-bottom:18px;
+    border-left:2px solid var(--line);padding-left:12px}
+  .step b{font-family:Georgia,serif;font-style:italic;font-weight:400}
+  .terms{margin:16px 0;font-size:12px}
+  .term{display:flex;align-items:center;gap:9px;padding:6px 4px;
+    border-bottom:1px dotted var(--line)}
+  .sw{width:13px;height:13px;border-radius:2px;flex:0 0 auto;
+    border:1px solid rgba(0,0,0,.25)}
+  .term .lbl{font-family:Georgia,serif;font-style:italic;font-size:14px}
+  .term .cnt{margin-left:auto;color:#7a6f5c;font-size:11px}
+  .eq{font-family:Georgia,serif;font-size:15px;line-height:1.7;
+    background:#1a1410;color:#efe7d8;padding:14px 16px;border-radius:4px;
+    margin-top:8px}
+  .eq .red{color:#e69279}.eq .grn{color:#8fc3bd}.eq .yel{color:#e8c873}
+  .controls{margin:20px 0 6px}
+  button{font-family:inherit;font-size:11px;letter-spacing:1px;
+    text-transform:uppercase;background:transparent;color:var(--ink);
+    border:1px solid var(--ink);padding:9px 12px;cursor:pointer;
+    border-radius:3px;margin:0 6px 8px 0;transition:.15s}
+  button:hover{background:var(--ink);color:var(--paper)}
+  button.active{background:var(--ink);color:var(--paper)}
+  .slider{margin:14px 0 4px}
+  .slider label{display:flex;justify-content:space-between;font-size:11px;
+    margin-bottom:4px;text-transform:uppercase;letter-spacing:1px}
+  input[type=range]{width:100%;accent-color:var(--a)}
+  .hint{position:absolute;bottom:14px;left:16px;font-size:11px;
+    color:#7a6f5c;letter-spacing:1px}
+  @media(max-width:820px){
+    #app{grid-template-columns:1fr;grid-template-rows:46vh 1fr}
+    #panel{border-left:none;border-top:1px solid var(--line)}
+    h1{font-size:24px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage"><div class="hint">drag to rotate · scroll to zoom</div></div>
+  <div id="panel">
+    <h1>(a + b + c)<sup>3</sup></h1>
+    <div class="sub">a cube, dissected</div>
+
+    <div class="step">
+      A cube with edge <b>(a+b+c)</b> has volume <b>(a+b+c)³</b>.
+      Cut each of the three edges into pieces <b>a</b>, <b>b</b>, <b>c</b>.
+      This slices the cube into <b>27</b> rectangular boxes.
+    </div>
+    <div class="step">
+      Add up the volume of all 27 boxes and you get the expansion.
+      Boxes of the same shape collect into <b>10</b> distinct terms.
+    </div>
+
+    <div class="controls">
+      <button data-mode="cube" class="active">Whole cube</button>
+      <button data-mode="explode">Explode</button>
+      <button data-mode="group">Group terms</button>
+    </div>
+
+    <div class="terms" id="legend"></div>
+
+    <div class="eq">
+      (a+b+c)³ =
+      <span class="red">a³+b³+c³</span>
+      + <span class="grn">3(a²b+a²c+b²a+b²c+c²a+c²b)</span>
+      + <span class="yel">6abc</span>
+    </div>
+
+    <div class="slider">
+      <label><span>a</span><span id="va">1.4</span></label>
+      <input type="range" id="sa" min="0.5" max="2" step="0.1" value="1.4">
+    </div>
+    <div class="slider">
+      <label><span>b</span><span id="vb">1.0</span></label>
+      <input type="range" id="sb" min="0.5" max="2" step="0.1" value="1.0">
+    </div>
+    <div class="slider">
+      <label><span>c</span><span id="vc">0.7</span></label>
+      <input type="range" id="sc" min="0.5" max="2" step="0.1" value="0.7">
+    </div>
+  </div>
+</div>
+
+<script>
+const stage=document.getElementById('stage');
+const COL={a:0xc0563a,b:0x3f6f6a,c:0xc89b3c};
+// term colors: pure cubes red-ish, two-letter green, abc yellow
+function termInfo(i,j,k,segs){
+  // segs: array of {letter} length 3 for each axis index
+  const letters=[segs[i],segs[j],segs[k]];
+  const cnt={a:0,b:0,c:0};
+  letters.forEach(l=>cnt[l]++);
+  // classify
+  const distinct=Object.values(cnt).filter(x=>x>0).length;
+  let cat, color, name;
+  if(distinct===1){ cat='cube'; color=0xc0563a;
+    const L=letters[0]; name=L+'³';}
+  else if(distinct===3){ cat='abc'; color=0xc89b3c; name='abc';}
+  else { cat='slab'; color=0x4f8f88;
+    // one letter squared * another
+    let sq=Object.keys(cnt).find(l=>cnt[l]===2);
+    let one=Object.keys(cnt).find(l=>cnt[l]===1);
+    name=sq+'²'+one;}
+  return {cat,color,name};
+}
+
+let scene,camera,renderer,group,boxes=[];
+let mode='cube';
+let a=1.4,b=1.0,c=0.7;
+
+function initThree(){
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0xefe7d8);
+  const w=stage.clientWidth,h=stage.clientHeight;
+  camera=new THREE.PerspectiveCamera(42,w/h,0.1,100);
+  camera.position.set(6,5,7);
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(w,h);
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  stage.appendChild(renderer.domElement);
+  scene.add(new THREE.AmbientLight(0xffffff,0.72));
+  const d=new THREE.DirectionalLight(0xffffff,0.65);
+  d.position.set(5,8,6);scene.add(d);
+  const d2=new THREE.DirectionalLight(0xffffff,0.3);
+  d2.position.set(-5,-2,-4);scene.add(d2);
+  group=new THREE.Group();scene.add(group);
+  buildCube();
+  animate();
+}
+
+function buildCube(){
+  boxes.forEach(o=>{group.remove(o.mesh);group.remove(o.edges);});
+  boxes=[];
+  const segs=[a,b,c]; const letters=['a','b','c'];
+  // offsets so cube centered
+  const total=a+b+c;
+  const off=[0, segs[0], segs[0]+segs[1]];
+  for(let i=0;i<3;i++)for(let j=0;j<3;j++)for(let k=0;k<3;k++){
+    const info=termInfo(i,j,k,letters);
+    const geo=new THREE.BoxGeometry(segs[i],segs[j],segs[k]);
+    const mat=new THREE.MeshLambertMaterial({color:info.color,
+      transparent:true,opacity:0.92});
+    const mesh=new THREE.Mesh(geo,mat);
+    const eg=new THREE.LineSegments(
+      new THREE.EdgesGeometry(geo),
+      new THREE.LineBasicMaterial({color:0x1a1410,transparent:true,opacity:.45}));
+    // home position (assembled), centered
+    const px=off[i]+segs[i]/2 - total/2;
+    const py=off[j]+segs[j]/2 - total/2;
+    const pz=off[k]+segs[k]/2 - total/2;
+    const home=new THREE.Vector3(px,py,pz);
+    mesh.position.copy(home);eg.position.copy(home);
+    group.add(mesh);group.add(eg);
+    boxes.push({mesh,edges:eg,home,info,i,j,k});
+  }
+  layout();
+  buildLegend();
+}
+
+function buildLegend(){
+  const order=[
+    ['a³',COL.a],['b³',COL.b],['c³',COL.c],
+    ['a²b · etc (×6)',0x4f8f88],['abc (×6)',0xc89b3c]
+  ];
+  const desc=[
+    {n:'3 corner cubes',c:0xc0563a,t:'a³, b³, c³'},
+    {n:'6 slab shapes ×3 each',c:0x4f8f88,t:'3(a²b+a²c+b²a+b²c+c²a+c²b)'},
+    {n:'6 center boxes',c:0xc89b3c,t:'6abc'}
+  ];
+  const L=document.getElementById('legend');
+  L.innerHTML=desc.map(d=>`
+   <div class="term">
+     <span class="sw" style="background:#${d.c.toString(16).padStart(6,'0')}"></span>
+     <span class="lbl">${d.t}</span>
+     <span class="cnt">${d.n}</span>
+   </div>`).join('');
+}
+
+function layout(){
+  const total=a+b+c;
+  if(mode==='cube'){
+    boxes.forEach(o=>{
+      o.mesh.position.copy(o.home);o.edges.position.copy(o.home);
+      o.mesh.material.opacity=0.93;
+    });
+  } else if(mode==='explode'){
+    boxes.forEach(o=>{
+      const dir=o.home.clone().normalize();
+      const p=o.home.clone().add(dir.multiplyScalar(1.6));
+      o.mesh.position.copy(p);o.edges.position.copy(p);
+      o.mesh.material.opacity=0.95;
+    });
+  } else { // group by category into 3 clusters
+    const clusters={cube:new THREE.Vector3(-total*1.3,0,0),
+      slab:new THREE.Vector3(0,0,0),
+      abc:new THREE.Vector3(total*1.3,0,0)};
+    const counters={cube:0,slab:0,abc:0};
+    boxes.forEach(o=>{
+      const cat=o.info.cat;const n=counters[cat]++;
+      const col=n%3,row=Math.floor(n/3);
+      const base=clusters[cat];
+      const gap=Math.max(a,b,c)*1.05;
+      const p=new THREE.Vector3(
+        base.x+(col-1)*gap*0.5,
+        base.y+(row-2)*gap*0.55,
+        base.z);
+      o.mesh.position.copy(p);o.edges.position.copy(p);
+      o.mesh.material.opacity=0.95;
+    });
+  }
+}
+
+// interaction: orbit
+let rot={x:0.5,y:0.7},drag=false,last={x:0,y:0},dist=10;
+stage.addEventListener('pointerdown',e=>{drag=true;last={x:e.clientX,y:e.clientY}});
+addEventListener('pointerup',()=>drag=false);
+addEventListener('pointermove',e=>{
+  if(!drag)return;
+  rot.y+=(e.clientX-last.x)*0.008;
+  rot.x+=(e.clientY-last.y)*0.008;
+  rot.x=Math.max(-1.4,Math.min(1.4,rot.x));
+  last={x:e.clientX,y:e.clientY};
+});
+stage.addEventListener('wheel',e=>{e.preventDefault();
+  dist=Math.max(5,Math.min(20,dist+e.deltaY*0.01));},{passive:false});
+
+function animate(){
+  requestAnimationFrame(animate);
+  // smooth box positions
+  camera.position.x=Math.sin(rot.y)*Math.cos(rot.x)*dist;
+  camera.position.y=Math.sin(rot.x)*dist;
+  camera.position.z=Math.cos(rot.y)*Math.cos(rot.x)*dist;
+  camera.lookAt(0,0,0);
+  renderer.render(scene,camera);
+}
+
+// controls
+document.querySelectorAll('button[data-mode]').forEach(btn=>{
+  btn.onclick=()=>{
+    document.querySelectorAll('button[data-mode]').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    mode=btn.dataset.mode;layout();
+  };
+});
+function bindSlider(id,vid,setter){
+  const s=document.getElementById(id),v=document.getElementById(vid);
+  s.oninput=()=>{setter(parseFloat(s.value));v.textContent=parseFloat(s.value).toFixed(1);
+    buildCube();};
+}
+bindSlider('sa','va',x=>a=x);
+bindSlider('sb','vb',x=>b=x);
+bindSlider('sc','vc',x=>c=x);
+
+addEventListener('resize',()=>{
+  const w=stage.clientWidth,h=stage.clientHeight;
+  camera.aspect=w/h;camera.updateProjectionMatrix();
+  renderer.setSize(w,h);
+});
+
+initThree();
+</script>
+</body>
+</html>
